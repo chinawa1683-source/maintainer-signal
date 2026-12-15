@@ -57,31 +57,37 @@ def analyze_item(item: Item, now: datetime | None = None) -> Signal:
     labels: set[str] = set()
     signals: list[str] = []
     next_action = "review during the next triage session"
+    action_rank = 0
+
+    def set_next_action(rank: int, action: str) -> None:
+        nonlocal next_action, action_rank
+        if rank > action_rank:
+            action_rank = rank
+            next_action = action
 
     if _contains_any(text, SECURITY_KEYWORDS):
         score += 90
         labels.update({"security", "bug"})
         signals.append("security keywords")
-        next_action = "confirm impact, request reproduction, and prepare a private fix path"
+        set_next_action(100, "confirm impact, request reproduction, and prepare a private fix path")
 
     if _contains_any(text, REGRESSION_KEYWORDS):
         score += 45
         labels.add("bug")
         signals.append("regression or failure keywords")
-        if "security" not in labels:
-            next_action = "ask for reproduction details and check whether this blocks the next release"
+        set_next_action(80, "ask for reproduction details and check whether this blocks the next release")
 
     if _contains_any(text, DOCS_KEYWORDS):
         score += 8
         labels.add("documentation")
         signals.append("documentation keywords")
-        next_action = "confirm the docs change and mark as good for a small pull request"
+        set_next_action(30, "confirm the docs change and mark as good for a small pull request")
 
     if _contains_any(text, FEATURE_KEYWORDS):
         score += 12
         labels.add("enhancement")
         signals.append("feature request keywords")
-        next_action = "ask for user impact, scope, and compatibility notes"
+        set_next_action(40, "ask for user impact, scope, and compatibility notes")
 
     if _contains_any(text, GOOD_FIRST_KEYWORDS) or item.author_association == "FIRST_TIME_CONTRIBUTOR":
         score += 5
@@ -107,7 +113,7 @@ def analyze_item(item: Item, now: datetime | None = None) -> Signal:
         if not item.assignees:
             score += 15
             signals.append("unassigned pull request")
-            next_action = "assign a reviewer and check CI status"
+            set_next_action(60, "assign a reviewer and check CI status")
 
     suggested_labels = tuple(sorted(label for label in labels if label not in existing_labels))
     priority = _priority_from_score(score)
